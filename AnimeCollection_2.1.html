@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Anime Collection 2.1 修复版</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#090b13;color:#eee;font-family:Arial,"Microsoft YaHei",sans-serif}
+button{background:#302544;color:white;border:1px solid #70558f;padding:9px 12px;border-radius:7px;cursor:pointer;margin:3px}
+button:hover{background:#594078}
+button:disabled{opacity:.4}
+header{background:#141827;padding:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border-bottom:1px solid #594078}
+.logo{font-size:21px;font-weight:bold;color:#d0a9ff}
+.resources{font-size:13px;color:#e5d6ff}
+nav{display:flex;gap:5px;overflow-x:auto;background:#101522;padding:8px}
+nav button{white-space:nowrap}
+main{max-width:1450px;margin:auto;padding:14px}
+.page{display:none}.page.active{display:block}
+.panel{background:#171b2b;border:1px solid #393650;border-radius:12px;padding:14px;margin-bottom:13px}
+h2{color:#d0a9ff}h3{color:#e0c8ff}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
+.card{background:#202437;border:1px solid #514568;border-radius:9px;padding:12px}
+.UR{border-color:#e2a3ff}.SSR{border-color:#e6bd65}.SR{border-color:#76bce9}.R{border-color:#777}
+.small{font-size:12px;color:#aaa;line-height:1.8}
+.stat{color:#ccc;font-size:13px}
+.bar{height:8px;background:#34364a;border-radius:8px;overflow:hidden;margin:7px 0}
+.bar span{display:block;height:100%;background:#a47ae9}
+input,select{background:#0e1220;color:white;border:1px solid #65527d;padding:7px;border-radius:6px}
+#battleLog{height:180px;overflow:auto;background:#080b12;padding:10px;border-radius:8px;font-size:13px;line-height:1.8}
+footer{text-align:center;color:#666;padding:20px}
+@media(max-width:600px){main{padding:8px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.card{padding:9px}button{font-size:12px;padding:8px}}
+
+button:focus-visible{outline:2px solid #d0a9ff;outline-offset:2px}
+nav button.current{background:#735396;border-color:#d0a9ff}
+button:disabled{cursor:not-allowed}
+.card{min-width:0}.card p{margin:8px 0}.gold{color:#edcc78}.good{color:#92dfa9}.warn{color:#f0a8a8}
+.flex{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.fighter{padding:10px;border:1px solid #514568;border-radius:8px;background:#202437}
+.fighter.turn{border-color:#d0a9ff;box-shadow:0 0 0 1px #d0a9ff}
+.enemy .bar span{background:#d56c81}.mini{font-size:12px}
+#toast{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);padding:12px 20px;border-radius:8px;background:#463457;border:1px solid #a47ae9;z-index:10;max-width:90%;display:none}
+#saveWarning{color:#efb784;font-size:12px}
+#characterDetail{line-height:1.65}
+@media(min-width:850px){#characters.active{display:grid;grid-template-columns:1.35fr 1fr;gap:12px}#characters>h2{grid-column:1/-1}#characterDetail{align-self:start;position:sticky;top:10px}}
+</style>
+</head>
+<body>
+<header>
+ <div class="logo">✦ ANIME COLLECTION</div>
+ <div><div class="resources" id="resources"></div><div id="saveWarning" role="status"></div></div>
+</header>
+<nav>
+ <button onclick="showPage('home')">主页</button>
+ <button onclick="showPage('characters')">角色图鉴</button>
+ <button onclick="showPage('summon')">召唤</button>
+ <button onclick="showPage('equipment')">装备</button>
+ <button onclick="showPage('dungeon')">普通副本</button>
+ <button onclick="showPage('elite')">精英副本</button>
+ <button onclick="showPage('relic')">圣物副本</button><button onclick="showPage('rank')">战力排行</button><button onclick="showPage('missions')">任务</button>
+</nav>
+<main>
+<section id="home" class="page active">
+ <div class="panel">
+  <h2>暗影世界 · 冒险者</h2>
+  <p>收集角色，强化装备，挑战深渊。</p>
+  <div id="homeStats" class="stat"></div>
+  <button onclick="showPage('dungeon')">开始冒险</button>
+ </div>
+ <div class="panel"><h3>我的队伍</h3><div id="teamView" class="grid"></div></div>
+</section>
+
+<section id="characters" class="page">
+ <h2>角色图鉴</h2>
+ <div class="panel"><div class="flex"><select id="rarityFilter" onchange="render()"><option value="">全部稀有度</option><option>UR</option><option>SSR</option><option>SR</option><option>R</option></select><select id="ownedFilter" onchange="render()"><option value="">全部角色</option><option value="owned">已拥有</option><option value="favorite">收藏</option></select></div><div id="characterList" class="grid" style="margin-top:12px"></div></div>
+ <div class="panel" id="characterDetail">选择角色查看详情。</div>
+</section>
+
+<section id="summon" class="page">
+ <h2>暗影召唤</h2>
+ <div class="panel">
+  <p>UR基础概率：0.25%。第51抽开始，每10抽增加5个百分点，第100抽必定获得UR。</p>
+  <h3 id="pityInfo"></h3>
+  <button onclick="summon(1)">单抽 · 160钻石</button>
+  <button onclick="summon(10)">十连 · 1600钻石</button>
+  <div id="summonResult"></div>
+ </div>
+</section>
+
+<section id="equipment" class="page">
+ <h2>装备工坊</h2>
+ <div class="panel">
+  <p class="small">R装备上限+10，SR+15，SSR+20，UR+25。</p>
+  <div id="materialView"></div>
+  <div class="flex"><label for="gearCharacter">培养角色：</label><select id="gearCharacter" onchange="gearSelected=this.value;renderEquipment()"></select></div><div id="equipmentList" class="grid"></div><h3>装备背包</h3><div id="inventoryList" class="grid"></div>
+ </div>
+</section>
+
+<section id="dungeon" class="page">
+ <h2>普通副本 · 20关</h2>
+ <div class="panel"><p id="normalProgress"></p><div id="normalStages" class="grid"></div></div>
+</section>
+
+<section id="elite" class="page">
+ <h2>精英副本</h2>
+ <div class="panel" id="elitePanel"></div>
+ <div id="eliteStages" class="grid"></div>
+</section>
+
+<section id="relic" class="page"><h2>圣物领域</h2><div class="panel"><p>消耗20体力挑战。获胜后获得随机品质、主属性、副属性的圣物；装备同套两件激活效果。</p><div id="relicStages" class="grid"></div></div></section>
+<section id="rank" class="page"><h2>个人角色战力排行</h2><div class="panel" id="ranking"></div></section>
+<section id="missions" class="page">
+ <h2>任务奖励</h2>
+ <div class="panel">
+  <h3>每日任务</h3>
+  <p>今日累计通关1次副本，领取50钻石。</p><p id="dailyProgress"></p>
+  <button onclick="dailyReward()">领取每日奖励</button>
+  <h3>每周任务</h3>
+  <p>本周累计通关5次副本，领取200钻石。</p><p id="weeklyProgress"></p>
+  <button onclick="weeklyReward()">领取每周奖励</button>
+ </div>
+</section>
+
+<section id="battle" class="page">
+ <h2 id="battleTitle">战斗</h2>
+ <div class="panel">
+  <div id="battleStatus"></div>
+  <h3>战斗记录</h3>
+  <div id="battleLog"></div>
+  <h3>选择行动</h3>
+  <div id="battleActions"></div>
+ </div>
+</section>
+</main>
+<footer>ANIME COLLECTION · DARK FANTASY RPG</footer><div id="toast" role="status"></div><noscript>请启用 JavaScript 后重新打开游戏。</noscript>
+
+<script>
+const $=id=>document.getElementById(id);
+const characters=[
+{id:'night',name:'影刃·夜',rarity:'SSR',job:'战士',element:'暗影',hp:1250,atk:180,def:90,skills:['暗影斩','夜幕突袭','暗影本能']},
+{id:'ailin',name:'冰霜·艾琳',rarity:'SSR',job:'法师',element:'冰霜',hp:850,atk:220,def:55,skills:['冰锥','寒霜风暴','冰之血脉']},
+{id:'karn',name:'炎枪·卡恩',rarity:'SR',job:'战士',element:'火焰',hp:1100,atk:155,def:75,skills:['烈焰突刺','爆炎枪','战斗意志']},
+{id:'lia',name:'圣光·莉亚',rarity:'SR',job:'辅助',element:'圣光',hp:1050,atk:90,def:80,skills:['圣光治疗','祝福领域','治愈之心']},
+{id:'vila',name:'血月·薇拉',rarity:'UR',job:'战士',element:'血月',hp:1500,atk:260,def:100,skills:['血月斩','猩红盛宴','血之君王']},
+{id:'thor',name:'雷鸣·索尔',rarity:'SSR',job:'法师',element:'雷电',hp:900,atk:230,def:60,skills:['雷击','天雷降临','雷电共鸣']},
+{id:'syl',name:'森语·希尔',rarity:'SR',job:'辅助',element:'自然',hp:1150,atk:100,def:85,skills:['自然回复','森林庇护','生命之树']},
+{id:'zero',name:'暗弓·零',rarity:'R',job:'法师',element:'暗影',hp:700,atk:120,def:40,skills:['暗箭','影雨','精准射击']},
+{id:'glen',name:'铁壁·格伦',rarity:'SR',job:'守卫',element:'岩石',hp:1800,atk:90,def:180,skills:['盾击','钢铁壁垒','守护之心']}
+];
+
+const gearNames=['武器','头盔','胸甲','手套','圣物一','圣物二'];
+const qualities=['R','SR','SSR','UR'];
+const materialNames={ore:'暗铁矿石',crystal:'魔晶碎片',core:'星辉核心',essence:'深渊精华'};
+const sets=[
+ {name:'暗影君王',effect:'攻击力+15%',stat:'atk',bonus:.15},
+ {name:'永恒冰霜',effect:'防御力+20%',stat:'def',bonus:.20},
+ {name:'深渊血祭',effect:'生命值+20%',stat:'hp',bonus:.20},
+ {name:'烈焰审判',effect:'暴击率+10个百分点',stat:'crit',bonus:10}
+];
+const kit={
+ night:{desc:['单体180%攻击','单体280%攻击，冷却3轮','暴击率+10个百分点'],names:['暗影初醒','残月追击','影刃精通','无声猎杀','夜幕降临','永夜君王']},
+ ailin:{desc:['单体180%攻击，降低敌人攻击','全体200%攻击，冷却3轮','攻击力+10%'],names:['寒霜凝结','冰晶回响','霜雪精通','极寒领域','永冻之心','冰封王座']},
+ karn:{desc:['单体180%攻击，附加灼烧','单体260%攻击，附加灼烧，冷却3轮','攻击力+12%'],names:['烈焰之心','火枪连击','炎枪精通','炽热战意','爆炎领域','炎狱裁决']},
+ lia:{desc:['治疗血量比例最低的队友','治疗全队并赋予护盾，冷却3轮','治疗量+15%'],names:['圣光微芒','祈愿回响','圣光精通','守护祝福','神圣领域','天使降临']},
+ vila:{desc:['单体210%攻击，吸血','单体320%攻击，吸血，冷却3轮','自身生命低于50%时伤害+25%'],names:['血月苏醒','猩红追击','血月精通','鲜血渴望','血祭领域','血月君王']},
+ thor:{desc:['单体200%攻击','全体220%攻击，冷却3轮','暴击率+8个百分点'],names:['雷鸣共振','电光追击','雷法精通','雷霆护体','天雷领域','雷神降世']},
+ syl:{desc:['治疗血量比例最低的队友','治疗全队并降低敌人攻击，冷却3轮','行动时恢复自身5%生命'],names:['森林祝福','藤蔓缠绕','自然精通','生命回流','森林领域','古树意志']},
+ zero:{desc:['单体180%攻击，无视部分防御','全体170%攻击，冷却3轮','暴击率+15个百分点'],names:['暗影瞄准','连环暗箭','暗弓精通','潜行','影雨增强','暗夜猎手']},
+ glen:{desc:['单体攻击并嘲讽一轮','全队获得护盾并嘲讽，冷却3轮','受到伤害降低20%'],names:['坚壁','盾击强化','守卫精通','钢铁意志','壁垒领域','不动要塞']}
+};
+const enemyTypes=[
+ ['影蚀狼','撕裂：额外造成生命伤害','bleed'],
+ ['铁甲骷髅','每逢偶数轮受到伤害减半','shield'],
+ ['血沼史莱姆','每轮恢复6%生命','regen'],
+ ['寒霜女妖','每三轮冻结一名角色','freeze'],
+ ['熔岩巨魔','半血后攻击提升50%','rage'],
+ ['深渊守卫','每三轮发动全体重击','aoe'],
+ ['血月猎手','攻击血量比例最低的角色并吸血','leech'],
+ ['虚空领主','每三轮全体爆发','aoe'],
+ ['腐化古树','每轮恢复6%生命','regen'],
+ ['不死骑士','偶数轮受到伤害减半','shield'],
+ ['炎狱领主','半血后攻击提升50%','rage'],
+ ['虚空吞噬者','每三轮全体爆发','aoe']
+];
+const normalNames=[0,0,1,2,8,1,3,1,6,9,4,4,3,5,10,6,5,7,3,11];
+const saveKey='animeCollection2';
+const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+const num=(v,f=0)=>Number.isFinite(Number(v))?Number(v):f;
+const character=id=>characters.find(c=>c.id===id);
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+const maxGear=r=>({R:10,SR:15,SSR:20,UR:25}[r]||10);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let toastTimer;
+function say(t){$('toast').textContent=t;$('toast').style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').style.display='none',3000)}
+function newState(){return {gold:5000,diamonds:3200,stamina:200,lastStamina:Date.now(),materials:{ore:30,crystal:12,core:4,essence:5},exp:20,owned:['night','ailin','karn','lia','zero','glen'],team:['night','ailin','glen','lia'],levels:{},souls:{},fragments:{},gear:{},inventory:[],pity:0,normal:0,elite:0,first:{},stars:{},favorite:[],ratings:{},dailyKey:'',weeklyKey:'',dailyCount:0,weeklyCount:0,dailyClaim:false,weeklyClaim:false,nextItem:1}}
+let raw=null,storageError=false;
+try{raw=JSON.parse(localStorage.getItem(saveKey)||'null')}catch(e){storageError=true}
+let state=Object.assign(newState(),raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{});
+for(const k of ['levels','souls','fragments','gear','first','stars','ratings'])if(!state[k]||typeof state[k]!=='object'||Array.isArray(state[k]))state[k]={};
+state.materials=Object.assign(newState().materials,state.materials||{});
+for(const k of Object.keys(materialNames))state.materials[k]=Math.max(0,Math.floor(num(state.materials[k])));
+for(const k of ['gold','diamonds','exp','dailyCount','weeklyCount'])state[k]=Math.max(0,Math.floor(num(state[k])));
+state.stamina=clamp(Math.floor(num(state.stamina,200)),0,200);
+state.pity=clamp(Math.floor(num(state.pity)),0,99);
+state.normal=clamp(Math.floor(num(state.normal)),0,20);
+state.elite=clamp(Math.floor(num(state.elite)),0,10);
+state.lastStamina=clamp(num(state.lastStamina,Date.now()),0,Date.now());
+state.owned=Array.from(new Set((Array.isArray(state.owned)?state.owned:[]).filter(character)));
+if(!state.owned.length)state.owned=newState().owned;
+state.team=Array.from(new Set((Array.isArray(state.team)?state.team:[]).filter(id=>state.owned.includes(id)))).slice(0,4);
+state.favorite=(Array.isArray(state.favorite)?state.favorite:[]).filter(character);
+state.nextItem=Math.max(1,Math.floor(num(state.nextItem,1)));
+function makeGear(slot,rarity='R',set=null){
+ let item={uid:state.nextItem++,slot,name:gearNames[slot],rarity,level:0,set:slot>=4?set:null,mainStat:slot>=4?pick(['atk','hp','def','crit','critd']):['atk','hp','def','crit'][slot],subs:[],locked:false};
+ if(slot>=4){item.subs=['atk','hp','def','crit','critd'].filter(s=>s!==item.mainStat).sort(()=>Math.random()-.5).slice(0,2+Math.min(2,qualities.indexOf(rarity))).map(stat=>({stat,value:rnd(2,5)}))}
+ return item;
+}
+function normalizeGear(g,slot){
+ if(!g||typeof g!=='object')return slot<4?makeGear(slot):null;
+ let q=qualities.includes(g.rarity)?g.rarity:'R';
+ // Preserve prior equipment level and quality, migrate displayed-only legacy relics.
+ let x=makeGear(slot,q,slot>=4?(sets.some(s=>s.name===g.set)?g.set:sets[0].name):null);
+ if(slot>=4&&g.mainStat&&['atk','hp','def','crit','critd'].includes(g.mainStat))x.mainStat=g.mainStat;
+ x.level=clamp(Math.floor(num(g.level)),0,maxGear(q));
+ x.locked=!!g.locked;
+ if(Array.isArray(g.subs))x.subs=g.subs.filter(s=>s&&['atk','hp','def','crit','critd'].includes(s.stat)).map(s=>({stat:s.stat,value:clamp(num(s.value),0,100)}));
+ return x;
+}
+state.inventory=(Array.isArray(state.inventory)?state.inventory:[]).filter(g=>g&&Number.isInteger(g.slot)&&g.slot>=0&&g.slot<6).map(g=>normalizeGear(g,g.slot)).filter(Boolean);
+for(const c of characters){
+ let id=c.id;state.levels[id]=clamp(Math.floor(num(state.levels[id],1)),1,100);state.souls[id]=clamp(Math.floor(num(state.souls[id])),0,6);state.fragments[id]=Math.max(0,Math.floor(num(state.fragments[id])));
+ let old=Array.isArray(state.gear[id])?state.gear[id]:[];
+ state.gear[id]=gearNames.map((_,i)=>(old.length>i&&old[i]===null)||(old[i]&&i>=4&&!old[i].set&&num(old[i].level)===0&&old[i].rarity==='R')?null:normalizeGear(old[i],i));
+}
+// Legacy progress used max stage; require recorded clears for sequential progression where available.
+if(raw&&raw.first&&Object.keys(raw.first).length){state.normal=0;while(state.normal<20&&state.first['n'+(state.normal+1)])state.normal++;state.elite=0;while(state.elite<10&&state.first['e'+(state.elite+1)])state.elite++}
+function persist(){try{localStorage.setItem(saveKey,JSON.stringify(state));$('saveWarning').textContent='';storageError=false}catch(e){storageError=true;$('saveWarning').textContent='浏览器无法保存进度，请勿关闭页面。'}}
+function syncStamina(now=Date.now()){
+ if(state.lastStamina>now)state.lastStamina=now;
+ if(state.stamina>=200){state.stamina=200;state.lastStamina=now;return false}
+ const n=Math.floor((now-state.lastStamina)/30000);
+ if(n<=0)return false;
+ state.stamina=Math.min(200,state.stamina+n);
+ state.lastStamina=state.stamina===200?now:state.lastStamina+n*30000;
+ return true;
+}
+function spendStamina(n){syncStamina();if(state.stamina<n){say('体力不足');renderResources();return false}if(state.stamina===200)state.lastStamina=Date.now();state.stamina-=n;persist();return true}
+function dateKeys(){
+ let d=new Date(),fmt=x=>[x.getFullYear(),x.getMonth()+1,x.getDate()].join('-');
+ let week=new Date(d.getFullYear(),d.getMonth(),d.getDate());week.setDate(week.getDate()-(week.getDay()+6)%7);
+ return [fmt(d),fmt(week)];
+}
+function syncTasks(){let [d,w]=dateKeys(),changed=false;if(state.dailyKey!==d){state.dailyKey=d;state.dailyCount=0;state.dailyClaim=false;changed=true}if(state.weeklyKey!==w){state.weeklyKey=w;state.weeklyCount=0;state.weeklyClaim=false;changed=true}return changed}
+function renderResources(){let sec=Math.max(1,Math.ceil((30000-(Date.now()-state.lastStamina))/1000));$('resources').textContent='💎 '+state.diamonds+'　🪙 '+state.gold+'　⚡ '+state.stamina+'/200'+(state.stamina<200?' · '+sec+'秒':'');}
+function save(){syncStamina();syncTasks();persist();render()}
+const statNames={atk:'攻击',hp:'生命',def:'防御',crit:'暴击率',critd:'暴击伤害'};
+function gearBonus(g){
+ let out={atk:0,def:0,hp:0,crit:0,critd:0};if(!g)return out;
+ let q=qualities.indexOf(g.rarity)+1,step=q*2+g.level*2,m=g.mainStat;
+ out[m]+=({atk:5,def:3,hp:24,crit:.3,critd:1}[m]||1)*step;
+ for(let sub of g.subs||[])out[sub.stat]+=sub.value*({atk:2,def:1.5,hp:12,crit:.25,critd:.6}[sub.stat]||1);
+ return out;
+}
+function combatStats(c){
+ let id=c.id,l=state.levels[id]-1,s=state.souls[id],r={hp:c.hp+l*80,atk:c.atk+l*12,def:c.def+l*7,crit:5,critd:150};
+ for(let g of state.gear[id]){let b=gearBonus(g);for(let k in r)r[k]+=b[k]}
+ let a=state.gear[id].slice(4);if(a[0]&&a[1]&&a[0].set===a[1].set){let set=sets.find(s=>s.name===a[0].set);if(set){if(set.stat==='crit')r.crit+=set.bonus;else r[set.stat]*=1+set.bonus}}
+ if(c.id==='night')r.crit+=10;if(c.id==='thor')r.crit+=8;if(c.id==='zero')r.crit+=15;if(c.id==='ailin')r.atk*=1.10;if(c.id==='karn')r.atk*=1.12;
+ // Each character has six named nodes with role-specific effects.
+ if(s>=1){if(c.job==='守卫')r.def*=1.15;else if(c.job!=='辅助')r.atk*=1.15}
+ if(s>=4){if(c.job==='守卫'||c.job==='辅助')r.def*=1.15;else r.crit+=10}
+ r.crit=clamp(r.crit,0,100);for(let k in r)r[k]=Math.round(r[k]*10)/10;return r;
+}
+function power(c){let r=combatStats(c);return Math.round(r.atk*2+r.def*1.5+r.hp*.12+r.crit*15+r.critd*.5+state.souls[c.id]*35)}
+function soulEffects(c){return [c.job==='辅助'?'治疗量+15%':c.job==='守卫'?'防御+15%':'攻击+15%',c.job==='辅助'?'治疗额外恢复10%':c.job==='守卫'?'护盾量+20%':'攻击30%概率追加50%攻击伤害','主动一效果+20%',c.job==='辅助'||c.job==='守卫'?'防御+15%':'暴击率+10个百分点','主动二效果+25%',c.job==='辅助'?'治疗时赋予护盾':c.job==='守卫'?'半血时减伤额外20%':'对半血敌人增伤30%']}
+let selected=state.owned[0],gearSelected=selected,page='home',battle=null;
+function showPage(id){
+ if(battle&&!battle.done&&id!=='battle'){say('战斗进行中，请先完成或撤退');return}
+ if(!$(id))return;
+ document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));$(id).classList.add('active');page=id;
+ document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('current',b.getAttribute('onclick')==="showPage('"+id+"')"));
+ render();if(id==='battle')renderBattle();
+}
+function selectCharacter(id){if(character(id)){selected=id;renderCharacter()}}
+function renderCharacter(){
+ let c=character(selected);if(!c)return;
+ let id=c.id,owned=state.owned.includes(id),r=combatStats(c),s=state.souls[id];
+ $('characterDetail').innerHTML=`<h3>${c.name}</h3><p>${c.rarity} · ${c.job} · ${c.element} · ${owned?'已拥有':'未获得'}</p><p class="gold">战力 ${power(c)}　Lv.${state.levels[id]} / 100</p><p class="stat">生命 ${r.hp}　攻击 ${r.atk}　防御 ${r.def}　暴击 ${r.crit}%　暴伤 ${r.critd}%</p><p>命魂 ${s}/6　碎片 ${state.fragments[id]}</p><h3>技能</h3>${c.skills.map((name,i)=>`<p class="small">${i===2?'被动':'主动技能'+(i+1)}：${name} · ${kit[id].desc[i]}</p>`).join('')}<h3>命魂</h3>${kit[id].names.map((n,i)=>`<p class="small ${s>i?'good':''}">${s>i?'✓':'🔒'} ${i+1}. ${n}：${soulEffects(c)[i]}</p>`).join('')}<div class="flex"><button onclick="levelUp('${id}')" ${!owned||state.levels[id]>=100?'disabled':''}>升级（${state.levels[id]*120}金币 + 1经验）</button><button onclick="awaken('${id}')" ${!owned||s>=6||!state.fragments[id]?'disabled':''}>解锁命魂</button><button onclick="toggleTeam('${id}')" ${!owned?'disabled':''}>${state.team.includes(id)?'移出队伍':'加入队伍'}</button><button onclick="toggleFavorite('${id}')">${state.favorite.includes(id)?'取消收藏':'收藏角色'}</button></div><p class="small">个人评分：<select onchange="rateCharacter('${id}',this.value)"><option value="0">未评分</option>${[1,2,3,4,5].map(v=>`<option value="${v}" ${state.ratings[id]===v?'selected':''}>${v} 星</option>`).join('')}</select></p>`;
+}
+function levelUp(id){if(!state.owned.includes(id)||state.levels[id]>=100)return;let cost=state.levels[id]*120;if(state.gold<cost||state.exp<1)return say('金币或经验材料不足');state.gold-=cost;state.exp--;state.levels[id]++;save();say('升级成功')}
+function awaken(id){if(!state.owned.includes(id)||state.souls[id]>=6||state.fragments[id]<1)return say('命魂碎片不足或已满');state.fragments[id]--;state.souls[id]++;save();say('命魂已解锁')}
+function toggleTeam(id){if(!state.owned.includes(id))return say('请先获得角色');if(state.team.includes(id))state.team=state.team.filter(x=>x!==id);else if(state.team.length<4)state.team.push(id);else return say('队伍最多4人');save()}
+function toggleFavorite(id){state.favorite=state.favorite.includes(id)?state.favorite.filter(x=>x!==id):[...state.favorite,id];save()}
+function rateCharacter(id,value){state.ratings[id]=clamp(Number(value),0,5);save()}
+function urChance(draw){return draw>=100?100:draw<=50?.25:.25+Math.ceil((draw-50)/10)*5}
+function summon(n){
+ if(![1,10].includes(n))return;if(state.diamonds<n*160)return say('钻石不足');
+ state.diamonds-=n*160;let results=[];
+ for(let i=0;i<n;i++){
+  const chance=urChance(++state.pity),roll=Math.random()*100;
+  const rarity=roll<chance?'UR':roll<chance+18?'SSR':roll<chance+53?'SR':'R';
+  let c=pick(characters.filter(x=>x.rarity===rarity));if(rarity==='UR')state.pity=0;
+  let duplicate=state.owned.includes(c.id);if(duplicate)state.fragments[c.id]++;else state.owned.push(c.id);
+  results.push(`<div class="card ${rarity}"><b>${c.name}</b><p>${rarity} · ${duplicate?'命魂碎片+1':'新角色'}</p></div>`);
+ }
+ $('summonResult').innerHTML='<h3>召唤结果</h3><div class="grid">'+results.join('')+'</div>';save()
+}
+function gearCost(g){
+ let n=g.level+1,need=n<=5?[3,0,0,0]:n<=10?[5,2,0,0]:n<=15?[0,4,2,0]:n<=20?[0,0,4,2]:[0,0,6,4];
+ if(g.slot>=4)need[3]+=1;return {gold:n*100,need};
+}
+function gearText(g){let b=gearBonus(g);return Object.entries(b).filter(([k,v])=>v>0).map(([k,v])=>statNames[k]+' +'+Math.round(v*10)/10+(['crit','critd'].includes(k)?'%':'')).join(' · ')}
+function gearCard(g,actions){if(!g)return '';return `<div class="card ${g.rarity}"><b>${g.name} · ${g.rarity} +${g.level}/${maxGear(g.rarity)}</b>${g.set?`<p class="gold">${g.set}</p>`:''}<p class="small">${gearText(g)}</p>${actions}</div>`}
+function renderEquipment(){
+ $('materialView').textContent=Object.keys(materialNames).map(k=>materialNames[k]+' '+state.materials[k]).join('　')+'　经验材料 '+state.exp;
+ if(!state.owned.includes(gearSelected))gearSelected=state.owned[0];
+ $('gearCharacter').innerHTML=state.owned.map(id=>`<option value="${id}" ${gearSelected===id?'selected':''}>${character(id).name}</option>`).join('');
+ let gear=state.gear[gearSelected];
+ $('equipmentList').innerHTML=gear.map((g,i)=>{
+ if(!g)return `<div class="card"><b>${gearNames[i]}</b><p class="small">未装备 · 圣物领域掉落</p></div>`;
+ let cost=gearCost(g);return gearCard(g,`<p class="small">下级消耗：${g.level>=maxGear(g.rarity)?'已满':cost.gold+'金币 '+cost.need.map((n,j)=>n?Object.values(materialNames)[j]+'×'+n:'').filter(Boolean).join(' ')}</p><button onclick="upgradeGear('${gearSelected}',${i})" ${g.level>=maxGear(g.rarity)?'disabled':''}>强化</button><button onclick="removeGear('${gearSelected}',${i})">卸下</button>`)
+ }).join('');
+ $('inventoryList').innerHTML=state.inventory.map(g=>gearCard(g,`<button onclick="wearGear(${g.uid})">装备</button><button onclick="lockGear(${g.uid})">${g.locked?'解锁':'锁定'}</button><button onclick="sellGear(${g.uid})" ${g.locked?'disabled':''}>分解</button>`)).join('')||'<p class="small">背包暂时没有额外装备。</p>';
+}
+function upgradeGear(id,i){if(!state.owned.includes(id))return;let g=state.gear[id][i];if(!g||g.level>=maxGear(g.rarity))return say('装备已满级或未装备');let c=gearCost(g),keys=Object.keys(materialNames);if(state.gold<c.gold||keys.some((k,j)=>state.materials[k]<c.need[j]))return say('强化材料或金币不足');state.gold-=c.gold;keys.forEach((k,j)=>state.materials[k]-=c.need[j]);g.level++;if(g.set&&g.level%4===0&&g.subs.length)pick(g.subs).value+=rnd(1,3);save();say('强化成功，战力已更新')}
+function removeGear(id,i){let g=state.gear[id][i];if(!g)return;state.inventory.push(g);state.gear[id][i]=null;save()}
+function wearGear(uid){let index=state.inventory.findIndex(g=>g.uid===uid);if(index<0||!state.owned.includes(gearSelected))return;let g=state.inventory.splice(index,1)[0],old=state.gear[gearSelected][g.slot];if(old)state.inventory.push(old);state.gear[gearSelected][g.slot]=g;save();say('已装备，旧装备放回背包')}
+function lockGear(uid){let g=state.inventory.find(g=>g.uid===uid);if(g){g.locked=!g.locked;save()}}
+function sellGear(uid){let g=state.inventory.find(g=>g.uid===uid);if(!g||g.locked)return;state.inventory=state.inventory.filter(x=>x.uid!==uid);state.gold+=100*(qualities.indexOf(g.rarity)+1);state.materials[g.set?'essence':'ore']+=2;save()}
+function stageArea(n){return n<=5?'黑暗森林':n<=10?'遗忘墓地':n<=15?'熔岩地狱':'深渊遗迹'}
+function stageCards(mode,count,progress){
+ return Array.from({length:count},(_,i)=>{let n=i+1,locked=n>progress+1,done=!!state.first[(mode==='elite'?'e':'n')+n],name=enemyTypes[normalNames[(mode==='elite'?n+9:n)-1]][0];return `<div class="card"><b>${mode==='elite'?'精英':'第'} ${n} 关 · ${name}</b><p class="small">${mode==='elite'?'多敌协同 · 高伤害':stageArea(n)} · ${locked?'未解锁':done?'已通关 '+('★'.repeat(state.stars[(mode==='elite'?'e':'n')+n]||1)):'待挑战'}</p><button onclick="startBattle(${n},'${mode}')" ${locked?'disabled':''}>挑战 · ${mode==='elite'?20:10}体力</button>${done?`<button onclick="sweep(${n},'${mode}')">扫荡</button>`:''}</div>`}).join('');
+}
+function render(){
+ renderResources();if(page==='home'){
+ $('homeStats').textContent='角色 '+state.owned.length+'/'+characters.length+'　总战力 '+state.owned.reduce((sum,id)=>sum+power(character(id)),0)+'　普通 '+state.normal+'/20　精英 '+state.elite+'/10';
+ $('teamView').innerHTML=state.team.map(id=>{let c=character(id);return `<div class="card ${c.rarity}"><b>${c.name}</b><p class="small">${c.job} · ${c.rarity}</p>Lv.${state.levels[id]} · 战力 ${power(c)}</div>`}).join('')||'请前往图鉴编队';
+ }else if(page==='characters'){
+ $('characterList').innerHTML=characters.filter(c=>(!$('rarityFilter').value||$('rarityFilter').value===c.rarity)&&(!$('ownedFilter').value||($('ownedFilter').value==='owned'?state.owned.includes(c.id):state.favorite.includes(c.id)))).map(c=>`<div class="card ${c.rarity}"><b>${c.name}</b><p class="small">${c.rarity} · ${c.job} · ${c.element}</p><p>${state.owned.includes(c.id)?'Lv.'+state.levels[c.id]+' · 战力 '+power(c):'未获得'}</p><button onclick="selectCharacter('${c.id}')">查看角色</button></div>`).join('')||'没有符合条件的角色';renderCharacter();
+ }else if(page==='summon')$('pityInfo').textContent='当前保底 '+state.pity+'/100　下一抽UR概率 '+urChance(state.pity+1).toFixed(2)+'%';
+ else if(page==='equipment')renderEquipment();
+ else if(page==='dungeon'){$('normalProgress').textContent='已通关 '+state.normal+'/20 · 胜利可获得钻石、装备和材料；通关后可扫荡。';$('normalStages').innerHTML=stageCards('normal',20,state.normal)}
+ else if(page==='elite'){$('elitePanel').textContent=state.normal===20?'精英副本已解锁！推荐战士、法师、守卫、辅助各一名。':'完成普通20关解锁。当前 '+state.normal+'/20';$('eliteStages').innerHTML=state.normal===20?stageCards('elite',10,state.elite):''}
+ else if(page==='relic')$('relicStages').innerHTML=sets.map((s,i)=>`<div class="card"><b>${s.name}</b><p>两件套：${s.effect}</p><button onclick="startBattle(${i+1},'relic')">挑战 · 20体力</button></div>`).join('');
+ else if(page==='rank')$('ranking').innerHTML=state.owned.slice().sort((a,b)=>power(character(b))-power(character(a))).map((id,i)=>`<p>${i+1}. ${character(id).name}　Lv.${state.levels[id]}　战力 ${power(character(id))}</p>`).join('');
+ else if(page==='missions'){syncTasks();$('dailyProgress').textContent=state.dailyClaim?'已领取':'进度 '+Math.min(1,state.dailyCount)+'/1';$('weeklyProgress').textContent=state.weeklyClaim?'已领取':'进度 '+Math.min(5,state.weeklyCount)+'/5'}
+}
+function dailyReward(){syncTasks();if(state.dailyClaim||state.dailyCount<1)return say(state.dailyClaim?'今日已领取':'先通关1次副本');state.dailyClaim=true;state.diamonds+=50;save();say('获得50钻石')}
+function weeklyReward(){syncTasks();if(state.weeklyClaim||state.weeklyCount<5)return say(state.weeklyClaim?'本周已领取':'先通关5次副本');state.weeklyClaim=true;state.diamonds+=200;save();say('获得200钻石')}
+function createEnemy(type,n,mode,index=0){
+ let [name,desc,mechanic]=enemyTypes[type],elite=mode==='elite',relic=mode==='relic';
+ let health=Math.round((elite?1600+n*290:relic?950+n*250:450+n*145)*(index?.72:1));
+ let atk=Math.round((elite?220+n*36:relic?120+n*25:65+n*10)*(index?.75:1));
+ return {name:(elite?'精英·':relic?'圣物·':'')+name,desc,mechanic,hp:health,max:health,atk,def:Math.round((elite?45:15)+n*3),burn:0,weak:0};
+}
+function startBattle(n,mode){
+ if(battle&&!battle.done)return say('已有进行中的战斗');
+ if(!['normal','elite','relic'].includes(mode)||!Number.isInteger(n)||n<1)return;
+ if(mode==='normal'&&(n>20||n>state.normal+1))return say('请先通关前一关');
+ if(mode==='elite'&&(state.normal<20||n>10||n>state.elite+1))return say('精英关卡尚未解锁');
+ if(mode==='relic'&&n>sets.length)return;
+ if(!state.team.length)return say('请先在角色图鉴编队');
+ if(mode==='elite'&&state.team.length<4)return say('精英副本需要4人队伍');
+ if(!spendStamina(mode==='normal'?10:20))return;
+ let type=mode==='normal'?normalNames[n-1]:mode==='elite'?normalNames[n+8]:[6,3,2,4][n-1];
+ let enemies=[createEnemy(type,n,mode)];
+ if(mode==='elite')enemies.push(createEnemy([2,1,6,5][(n-1)%4],n,mode,1));
+ battle={n,mode,turn:1,done:false,actor:0,target:0,taunt:-1,logs:[],enemies,team:state.team.map(id=>{let r=combatStats(character(id));return {id,...r,max:r.hp,cool:0,shield:0,frozen:0,soul:state.souls[id]}})};
+ $('battleTitle').textContent=(mode==='normal'?'普通副本':mode==='elite'?'精英副本':'圣物领域')+' · '+(mode==='relic'?sets[n-1].name:'第'+n+'关');
+ log('战斗开始！每轮每位存活角色行动一次，再由敌人行动。');
+ showPage('battle')
+}
+function log(t){battle.logs.push(t);if(battle.logs.length>120)battle.logs.shift()}
+const living=()=>battle.team.filter(x=>x.hp>0);
+const foes=()=>battle.enemies.filter(e=>e.hp>0);
+function barText(x){return `<div class="bar" role="progressbar" aria-valuenow="${Math.max(0,Math.round(x.hp))}" aria-valuemax="${x.max}"><span style="width:${clamp(x.hp/x.max*100,0,100)}%"></span></div>`}
+function renderBattle(){
+ if(!battle)return;
+ const b=battle,actor=b.team[b.actor];
+ $('battleStatus').innerHTML=`<h3>第 ${b.turn} 轮 · ${b.done?'战斗结束':actor?character(actor.id).name+' 行动':'敌方行动'}</h3><div class="grid">${b.enemies.map((e,i)=>`<div class="fighter enemy ${i===b.target?'turn':''}"><b>${e.name}</b><p>${Math.max(0,Math.ceil(e.hp))} / ${e.max}</p>${barText(e)}<p class="small">${e.desc}</p><button onclick="targetEnemy(${i})" ${b.done||e.hp<=0?'disabled':''}>${i===b.target?'当前目标':'选择目标'}</button></div>`).join('')}</div><h3>我的队伍</h3><div class="grid">${b.team.map((x,i)=>`<div class="fighter ${i===b.actor&&!b.done?'turn':''}"><b>${character(x.id).name}</b><p class="small">${character(x.id).job} · ${Math.max(0,Math.ceil(x.hp))}/${x.max} HP</p>${barText(x)}<span class="small">${x.hp<=0?'已倒下':(x.shield?'护盾 '+Math.ceil(x.shield)+' ':'')+(x.frozen?'冰封 ':'')+(x.cool?'技能二冷却 '+x.cool+'轮':'')}</span></div>`).join('')}</div>`;
+ $('battleLog').innerHTML=b.logs.map(esc).join('<br>');
+ $('battleLog').scrollTop=$('battleLog').scrollHeight;
+ if(b.done){$('battleActions').innerHTML=`<button onclick="showPage('${b.mode==='normal'?'dungeon':b.mode==='elite'?'elite':'relic'}')">返回副本</button><button onclick="showPage('characters')">培养角色</button>`;return}
+ let c=character(actor.id),k=kit[c.id];
+ $('battleActions').innerHTML=`<div class="flex"><button onclick="playerAction(0)">普通攻击</button><button onclick="playerAction(1)">${c.skills[0]}</button><button onclick="playerAction(2)" ${actor.cool>0?'disabled':''}>${c.skills[1]}${actor.cool?' (冷却'+actor.cool+')':''}</button><button onclick="retreat()">撤退</button></div><p class="small">${k.desc[0]}　｜　${k.desc[1]}</p>`;
+}
+function targetEnemy(i){if(!battle||battle.done||!battle.enemies[i]||battle.enemies[i].hp<=0)return;battle.target=i;renderBattle()}
+function attack(x,e,mult=1,skill=0){
+ if(!e||e.hp<=0)return 0;let c=character(x.id),damage=x.atk*mult*(.95+Math.random()*.1);
+ if(skill===1&&x.soul>=3)damage*=1.2;if(skill===2&&x.soul>=5)damage*=1.25;
+ if(c.id==='vila'&&x.hp<x.max*.5)damage*=1.25;
+ if(x.soul>=6&&c.job!=='辅助'&&c.job!=='守卫'&&e.hp<e.max*.5)damage*=1.3;
+ let crit=Math.random()*100<x.crit;if(crit)damage*=x.critd/100;
+ damage=Math.max(1,Math.round(damage-e.def*(c.id==='zero'?.2:.55)));
+ if(e.mechanic==='shield'&&battle.turn%2===0)damage=Math.max(1,Math.round(damage*.5));
+ if(x.soul>=2&&c.job!=='辅助'&&c.job!=='守卫'&&Math.random()<.3)damage+=Math.round(x.atk*.5);
+ e.hp=Math.max(0,e.hp-damage);log(c.name+' 对 '+e.name+' 造成 '+damage+' 伤害'+(crit?'（暴击）':''));
+ return damage;
+}
+function heal(x,targets,ratio,skill){let c=character(x.id),factor=(c.id==='lia'?1.15:1)*(x.soul>=1?1.15:1)*(x.soul>=2?1.1:1)*(skill===1&&x.soul>=3?1.2:skill===2&&x.soul>=5?1.25:1);for(let t of targets){let n=Math.min(t.max-t.hp,Math.round(t.max*ratio*factor));t.hp+=n;if(x.soul>=6)t.shield+=Math.round(t.max*.12);log(c.name+' 治疗 '+character(t.id).name+' '+n+'生命')}}
+function shield(x,ratio,skill){let factor=(x.soul>=2&&character(x.id).job==='守卫'?1.2:1)*(skill===2&&x.soul>=5?1.25:1);for(let t of living())t.shield=Math.max(t.shield,Math.round(t.max*ratio*factor));log(character(x.id).name+' 为队伍施加护盾')}
+function playerAction(skill){
+ if(!battle||battle.done||![0,1,2].includes(skill))return;
+ let b=battle,x=b.team[b.actor],c=character(x.id);if(!x||x.hp<=0)return;
+ if(skill===2&&x.cool>0)return;
+ let e=b.enemies[b.target];if(!e||e.hp<=0)e=foes()[0];if(!e)return finishBattle(true);
+ if(skill===2)x.cool=3;
+ if(x.frozen){x.frozen--;log(c.name+' 被冰封，跳过行动')}
+ else{
+ log(c.name+' 使用 '+(skill?c.skills[skill-1]:'普通攻击'));
+ if(c.id==='syl')x.hp=Math.min(x.max,x.hp+Math.round(x.max*.05));
+ if(skill&&c.job==='辅助'){
+   let target=living().sort((a,b)=>a.hp/a.max-b.hp/b.max)[0];heal(x,skill===1?[target]:living(),skill===1?.32:.18,skill);
+   if(skill===2){if(c.id==='lia')shield(x,.10,skill);else for(let f of foes())f.weak=2}
+ }else if(c.job==='守卫'&&skill){
+   if(skill===1){attack(x,e,1.5,skill);b.taunt=b.actor;if(x.soul>=3)x.shield=Math.max(x.shield,Math.round(x.max*.10))}
+   else{shield(x,.25,skill);b.taunt=b.actor}
+ }else{
+   let mult=skill===0?1:skill===1?({vila:2.1,thor:2}[c.id]||1.8):({night:2.8,karn:2.6,vila:3.2,ailin:2,thor:2.2,zero:1.7}[c.id]||2.5);
+   let ds=0,targets=skill===2&&c.job==='法师'?foes():[e];
+   for(let t of targets){ds+=attack(x,t,mult,skill);if(skill&&c.id==='karn'&&t.hp>0)t.burn=2;if(skill===1&&c.id==='ailin')t.weak=2}
+   if(c.id==='vila'&&skill){let n=Math.min(x.max-x.hp,Math.round(ds*(skill===2?.3:.15)));x.hp+=n;log(c.name+' 吸血恢复 '+n+'生命')}
+ }
+ }
+ if(!foes().length)return finishBattle(true);
+ if(b.enemies[b.target].hp<=0)b.target=b.enemies.findIndex(v=>v.hp>0);
+ advanceTurn();
+}
+function advanceTurn(){
+ let b=battle;b.actor++;
+ while(b.actor<b.team.length&&b.team[b.actor].hp<=0)b.actor++;
+ if(b.actor>=b.team.length){enemyTurn();if(b.done)return;b.turn++;for(let x of b.team)x.cool=Math.max(0,x.cool-1);b.taunt=-1;b.actor=b.team.findIndex(x=>x.hp>0)}
+ renderBattle();
+}
+function hurt(e,x,mult=1){
+ let c=character(x.id),damage=e.atk*mult*(e.weak>0?.75:1);
+ if(e.mechanic==='rage'&&e.hp<e.max*.5)damage*=1.5;
+ if(e.mechanic==='bleed')damage+=x.max*.025;
+ damage=Math.max(1,damage-x.def*.35);
+ if(c.id==='glen')damage*=.8;if(c.job==='守卫'&&x.soul>=6&&x.hp<x.max*.5)damage*=.8;
+ damage=Math.max(1,Math.round(damage));let absorbed=Math.min(x.shield,damage);x.shield-=absorbed;
+ let actual=Math.min(x.hp,damage-absorbed);x.hp=Math.max(0,x.hp-actual);
+ log(e.name+' 攻击 '+c.name+'，损失 '+actual+'生命'+(absorbed?'，护盾吸收 '+absorbed:''));
+ if(e.mechanic==='leech')e.hp=Math.min(e.max,e.hp+Math.round(actual*.5));
+ if(e.mechanic==='freeze'&&battle.turn%3===0&&x.hp>0){x.frozen=1;log(c.name+' 被冰封')}
+}
+function enemyTurn(){
+ let b=battle;
+ for(let e of foes()){
+  if(e.burn>0){let damage=Math.round(e.max*.04);e.hp=Math.max(0,e.hp-damage);e.burn--;log(e.name+' 受到灼烧 '+damage);if(e.hp<=0)continue}
+  if(e.mechanic==='regen'){let old=e.hp;e.hp=Math.min(e.max,e.hp+Math.round(e.max*.06));log(e.name+' 再生 '+(e.hp-old)+'生命')}
+  let targets=living();if(!targets.length)break;
+  if(e.mechanic==='aoe'&&b.turn%3===0){log(e.name+' 释放全体重击！');for(let x of targets)hurt(e,x,1.25)}
+  else{let tank=b.team[b.taunt];let x=tank&&tank.hp>0?tank:e.mechanic==='leech'?targets.sort((a,b)=>a.hp/a.max-b.hp/b.max)[0]:pick(targets);hurt(e,x)}
+  e.weak=Math.max(0,e.weak-1);
+ }
+ if(!foes().length)return finishBattle(true);if(!living().length)return finishBattle(false)
+}
+function qualityDrop(n,mode){let r=Math.random();return r<(mode==='elite'?.05:.008)?'UR':r<(mode==='elite'?.30:.08+n*.005)?'SSR':r<.65?'SR':'R'}
+function rewardStage(n,mode,stars=0,swept=false){
+ let premium=mode==='elite',relic=mode==='relic',key=(premium?'e':'n')+n;
+ let diamonds=relic?8:premium?12:5,first=0,starBonus=0;
+ if(!relic&&!swept){
+  if(!state.first[key]){state.first[key]=true;first=premium?60:30}
+  if(stars===3&&(state.stars[key]||0)<3)starBonus=premium?20:10;
+  state.stars[key]=Math.max(state.stars[key]||0,stars);
+  if(!premium){while(state.normal<20&&state.first['n'+(state.normal+1)])state.normal++}
+  else{while(state.elite<10&&state.first['e'+(state.elite+1)])state.elite++}
+ }
+ let gold=premium?1200+n*50:relic?650:450+n*30;
+ state.gold+=gold;state.diamonds+=diamonds+first+starBonus;state.exp+=premium?4:2;
+ state.materials.ore+=premium?8:4;state.materials.crystal+=premium?5:2;
+ state.materials.core+=premium?2:n>=11?1:0;
+ if(relic)state.materials.essence+=3;else if(premium)state.materials.essence++;
+ let loot=null;if(relic||Math.random()<.45){loot=makeGear(relic?rnd(4,5):rnd(0,3),qualityDrop(n,mode),relic?sets[n-1].name:null);state.inventory.push(loot)}
+ syncTasks();state.dailyCount++;state.weeklyCount++;
+ return '金币+'+gold+'，钻石+'+(diamonds+first+starBonus)+'，经验材料及强化材料'+(loot?'，获得 '+loot.rarity+' '+(loot.set?loot.set+'·':'')+loot.name:'');
+}
+function finishBattle(win){
+ if(!battle||battle.done)return;
+ let b=battle;b.done=true;
+ if(win){let stars=b.team.every(x=>x.hp>0)&&b.turn<=10?3:b.team.every(x=>x.hp>0)?2:1;log('胜利！'+stars+'星 · '+rewardStage(b.n,b.mode,stars));if(b.mode==='normal'&&state.normal===20)log('普通20关全部通关，精英副本已解锁。')}
+ else log('挑战失败，未获得通关奖励。');
+ save();renderBattle();
+}
+function retreat(){if(!battle||battle.done)return;battle.done=true;log('已撤退，体力不返还。');save();renderBattle()}
+function sweep(n,mode){
+ let key=(mode==='elite'?'e':'n')+n;if(!['normal','elite'].includes(mode)||!state.first[key])return say('先通关才能扫荡');
+ if(!spendStamina(mode==='elite'?20:10))return;
+ let msg=rewardStage(n,mode,0,true);save();say('扫荡完成：'+msg)
+}
+syncStamina();syncTasks();persist();showPage('home');
+setInterval(()=>{const changed=syncStamina();const tasks=syncTasks();if(changed||tasks)persist();renderResources();if(tasks&&page==='missions')render()},1000);
+</script>
+</body>
+</html>
